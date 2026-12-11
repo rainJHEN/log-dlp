@@ -1,0 +1,39 @@
+[project]
+name = "log-dlp"
+version = "0.10.0"
+description = "Log 敏感資料偵測與脫敏閘門"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["pyyaml>=6"]
+
+[project.urls]
+Homepage = "https://github.com/rainJHEN/log-dlp"
+
+[project.optional-dependencies]
+server = [
+    "fastapi",
+    "uvicorn",
+    "elasticsearch>=8,<9",
+    "cryptography",
+    "ruamel.yaml>=0.18",
+]
+test = ["pytest", "httpx"]
+
+[project.scripts]
+log-dlp = "log_dlp.cli:main"
+
+[build-system]
+requires = ["setuptools>=77"]   # license 寫成字串（PEP 639）要 77 以上
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"log_dlp.admin" = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["ui: 需要 Playwright 瀏覽器"]
+addopts = "-m 'not ui'"

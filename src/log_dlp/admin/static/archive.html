@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>調閱原文</title>
+<link rel="stylesheet" href="/admin/static/admin.css">
+</head>
+<body>
+<header class="bar">
+  <h1>調閱原文</h1>
+</header>
+
+<main>
+  <p class="muted" id="sup-loading">讀取中…</p>
+
+  <section class="box" data-testid="sup-off-box" id="sup-off-box" hidden>
+    <p class="note" data-testid="sup-off" id="sup-off"></p>
+  </section>
+
+  <section class="box" data-testid="page-error-box" id="page-error-box" hidden>
+    <p class="lookup-error" data-testid="page-error" id="page-error" role="alert"></p>
+  </section>
+
+  <section class="box" data-testid="sup-login" id="sup-login" hidden>
+    <h2 class="sub-title">輸入主管存取碼</h2>
+    <p class="muted">這一頁只給主管使用。存取碼由維運人員交給主管；關掉分頁後要重新輸入。</p>
+    <div class="lookup-form">
+      <input type="password" data-testid="sup-token" id="sup-token" aria-label="主管存取碼"
+             placeholder="主管存取碼" autocomplete="off" spellcheck="false" maxlength="200">
+      <button type="button" class="btn" data-testid="sup-login-btn" id="sup-login-btn">進入</button>
+    </div>
+    <!-- Demo 模式、還沒登入時由 nav.js 顯示 -->
+    <a class="demo-hint" data-testid="demo-login-hint" data-session-key="archiveSession" href="/admin/login" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4.8 20c.9-3.6 3.7-5.6 7.2-5.6s6.3 2 7.2 5.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>用帳號密碼登入</a>
+    <p class="lookup-error" data-testid="sup-login-error" id="sup-login-error" role="alert" hidden></p>
+  </section>
+
+  <!-- 用工程師帳號登入後打開這一頁：不給存取碼輸入框，說明不能調閱 -->
+  <section class="box denied-card" data-testid="sup-denied" id="sup-denied" aria-labelledby="sup-denied-title" hidden>
+    <div class="denied-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="24" height="24" focusable="false"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12 14.6v2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </div>
+    <h2 class="denied-title" id="sup-denied-title">這個帳號不能調閱原文</h2>
+    <p class="denied-text">調閱原文只開放給主管。</p>
+    <a class="btn denied-back" data-testid="sup-denied-back" href="/admin">回到設定</a>
+  </section>
+
+  <div data-testid="sup-main" id="sup-main" hidden>
+    <section class="box" id="archive-off-box" hidden>
+      <p class="note" data-testid="sup-archive-off" id="sup-archive-off"></p>
+    </section>
+
+    <section class="box" id="lookup-box">
+      <div class="box-head"><h2>用代號查原文</h2></div>
+      <p class="muted">輸入 Kibana 裡看到的代號，從加密封存解開這個人的原始 log。每次調閱都會留下紀錄（時間、代號、範圍、原因、筆數）。</p>
+      <table class="form arc-form">
+        <tr>
+          <td><label for="lookup-code">代號</label></td>
+          <td><input type="text" data-testid="lookup-code" id="lookup-code" autocomplete="off" spellcheck="false"
+                     maxlength="100"></td>
+        </tr>
+        <tr>
+          <td><label for="lookup-range">時間範圍</label></td>
+          <td data-testid="lookup-range-box">
+            <select data-testid="lookup-range" id="lookup-range">
+              <option value="15m">最近 15 分鐘</option>
+              <option value="1h" selected>最近 1 小時</option>
+              <option value="24h">最近 24 小時</option>
+              <option value="7d">最近 7 天</option>
+              <option value="custom">自訂</option>
+            </select>
+            <span class="arc-custom" id="lookup-custom" hidden>
+              <input type="datetime-local" data-testid="lookup-start" id="lookup-start" aria-label="開始時間">
+              ～
+              <input type="datetime-local" data-testid="lookup-end" id="lookup-end" aria-label="結束時間">
+            </span>
+          </td>
+        </tr>
+        <tr>
+          <td><label for="lookup-reason">調閱原因</label></td>
+          <td><textarea data-testid="lookup-reason" id="lookup-reason" maxlength="500"
+                        placeholder="例如：客訴案件 1234 調查（至少 5 個字）"></textarea></td>
+        </tr>
+      </table>
+      <div class="actions">
+        <button type="button" class="btn" data-testid="lookup-submit" id="lookup-submit">調閱</button>
+      </div>
+      <p class="lookup-error" data-testid="lookup-error" id="lookup-error" role="alert" hidden></p>
+      <p class="note" data-testid="lookup-limit-note">只找得到內容含這個代號的 log；只出現手機、卡號、email 的 log 不會被找到</p>
+      <div data-testid="lookup-results" id="lookup-results" aria-live="polite"></div>
+    </section>
+
+    <details class="box arc-verify" id="verify-box">
+      <summary data-testid="verify-toggle"><h2>檢查封存完整性</h2></summary>
+      <p class="muted">檢查封存有沒有被改過、刪過。只看密文和簽章，不會解開原文，也不需要寫原因。日期不填就是全部。</p>
+      <div class="lookup-form">
+        <input type="date" data-testid="verify-start" id="verify-start" aria-label="開始日期">
+        ～
+        <input type="date" data-testid="verify-end" id="verify-end" aria-label="結束日期">
+        <button type="button" class="btn" data-testid="verify-submit" id="verify-submit">開始檢查</button>
+      </div>
+      <div data-testid="verify-result" id="verify-result" hidden></div>
+    </details>
+  </div>
+</main>
+
+<script src="/admin/static/nav.js"></script>
+<script src="/admin/static/archive.js"></script>
+</body>
+</html>

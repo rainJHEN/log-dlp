@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登入｜Log DLP</title>
+<link rel="stylesheet" href="/admin/static/admin.css">
+</head>
+<body class="login-page">
+<main class="login-wrap">
+  <section class="login-card" data-testid="login-card" aria-labelledby="login-brand">
+    <header class="login-head">
+      <svg class="login-shield" viewBox="0 0 24 24" width="36" height="36" aria-hidden="true" focusable="false">
+        <path d="M12 2.2 4.5 5.1v5.7c0 4.9 3.2 9.3 7.5 10.9 4.3-1.6 7.5-6 7.5-10.9V5.1L12 2.2z" fill="#2563eb"/>
+        <path d="M12 2.2v19.5c4.3-1.6 7.5-6 7.5-10.9V5.1L12 2.2z" fill="#1d4ed8"/>
+        <path d="m8.6 12.1 2.4 2.4 4.5-4.6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="login-brand-box">
+        <div class="login-brand" id="login-brand">Log DLP</div>
+        <div class="login-sub">
+          <span>個資遮罩閘門</span>
+          <span class="chip amber login-demo" id="login-demo-chip" hidden>Demo 模式</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="login-body" id="login-body">
+      <p class="login-loading" id="login-loading" role="status"><span class="spinner" aria-hidden="true"></span>讀取中…</p>
+      <p class="note login-off" data-testid="login-off" id="login-off" hidden></p>
+    </div>
+  </section>
+</main>
+
+<!-- Demo 模式才放進頁面（平常模式不渲染表單與帳號表） -->
+<template id="tpl-demo">
+  <form class="login-form" data-testid="login-form" id="login-form" novalidate>
+    <h1 class="login-title">登入</h1>
+    <p class="login-expired" data-testid="login-expired" id="login-expired" role="status" hidden>登入已過期，請重新登入</p>
+
+    <div class="login-field">
+      <label for="login-username">帳號</label>
+      <input type="text" class="login-input" data-testid="login-username" id="login-username" name="username"
+             autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="100" autofocus>
+    </div>
+
+    <div class="login-field">
+      <label for="login-password">密碼</label>
+      <div class="login-pw">
+        <input type="password" class="login-input" data-testid="login-password" id="login-password" name="password"
+               autocomplete="current-password" maxlength="200">
+        <button type="button" class="login-eye" data-testid="login-toggle-password" id="login-toggle-password" aria-label="顯示密碼"
+                aria-controls="login-password">
+          <svg id="icon-eye" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+          <svg id="icon-eye-off" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" hidden><path d="M10.6 5.1A9.9 9.9 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3 3.9M6.6 6.6C3.8 8.5 2 12 2 12s3.6 7 10 7c1.9 0 3.6-.6 5-1.5M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <p class="login-error" data-testid="login-error" id="login-error" role="alert" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5v5.5M12 16.4v.1" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span id="login-error-text"></span></p>
+
+    <button type="submit" class="btn login-submit" data-testid="login-submit" id="login-submit" aria-busy="false">
+      <span class="spinner" id="login-spinner" aria-hidden="true" hidden></span><span id="login-submit-text">登入</span>
+    </button>
+  </form>
+
+  <section class="login-section" data-testid="demo-accounts" aria-labelledby="demo-accounts-title">
+    <h2 class="login-section-title" id="demo-accounts-title">Demo 帳號<span class="muted">（點一列自動帶入帳號）</span></h2>
+    <div class="acct-head" aria-hidden="true"><span>角色</span><span>帳號</span><span>密碼</span><span>可以用</span></div>
+    <ul class="acct-list">
+      <li><button type="button" class="acct-row" data-testid="demo-account-manager" data-account="manager">
+        <span class="acct-role">主管</span><span class="acct-name">manager</span><span class="acct-pw">demo12****</span><span class="acct-can">設定＋調閱原文</span>
+      </button></li>
+      <li><button type="button" class="acct-row" data-testid="demo-account-engineer" data-account="engineer">
+        <span class="acct-role">工程師</span><span class="acct-name">engineer</span><span class="acct-pw">demo12****</span><span class="acct-can">只有設定</span>
+      </button></li>
+    </ul>
+    <p class="muted acct-note">主管可以用設定和調閱原文；工程師只能用設定。</p>
+  </section>
+
+  <section class="login-section" aria-labelledby="other-systems-title">
+    <h2 class="login-section-title" id="other-systems-title">其他系統</h2>
+    <div class="login-links">
+      <a class="login-link" data-testid="link-site" href="http://localhost:8000/" target="_blank" rel="noopener" title="在新分頁開啟">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        <span>報名網站</span><span class="login-ext" aria-hidden="true">↗</span>
+      </a>
+      <a class="login-link" data-testid="link-kibana" href="http://127.0.0.1:5601/" target="_blank" rel="noopener" title="在新分頁開啟">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span>Kibana</span><span class="login-ext" aria-hidden="true">↗</span>
+      </a>
+    </div>
+  </section>
+</template>
+
+<script src="/admin/static/login.js"></script>
+</body>
+</html>

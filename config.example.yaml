@@ -1,0 +1,71 @@
+version: 1
+
+input:
+  message_key: log            # log 內文所在欄位（Fluent Bit 預設為 log）
+
+output:
+  elasticsearch:
+    url: http://elasticsearch:9200
+    index: logs-redacted
+    # 以下選填；ES 有開帳密／TLS 時使用
+    # username: elastic
+    # password_env: ELASTIC_PASSWORD
+    # api_key_env: ES_API_KEY       # 與帳密擇一
+    # ca_cert: /etc/dlp/ca.crt
+  archive:
+    enabled: false            # AES-GCM 封存（尚未啟用）
+    dir: /data/archive
+
+secrets:                      # 只寫環境變數名稱，值放 .env
+  pepper_env: DLP_PEPPER          # 假名化（換成固定代號）用；至少 32 字元，設定一次就不要改
+  archive_key_env: ARCHIVE_KEY      # AES-GCM 封存用（與 .env.example 一致）
+
+# 內建類型：預設全部開啟；這裡只用來改處理方式或關閉
+builtin:
+  tw_id:       hmac           # 身分證
+  arc_id:      hmac           # 居留證
+  phone:       mask_phone     # 09**-***-678
+  email:       mask_email     # w***@example.com
+  card_number: keep_last4     # ****-****-****-5539
+  cvv:         drop
+  password:    drop
+  api_key:     drop
+  jwt:         drop
+  ubn:         report         # 統一編號：只記錄不遮
+  # ip: off                   # off = 關閉此類型
+
+detection:
+  checksum: true              # false = 只看長相（第一輪行為，用於前後對比）
+
+# 上下文：看欄位名稱與號碼前面的字判斷是不是個資（只作用於身分證、居留證、卡號、手機）
+context:
+  enabled: true               # false = 回到第二輪行為（用於前後對比）
+  window: 10                  # 句子中往前看幾個字元
+  not_sensitive: []           # 增加「不是個資」提示，例如 [shipment_no]
+  sensitive: {}               # 增加「是個資」提示並指定類型，例如 {員工身分證: tw_id}
+  disable: []                 # 關掉內建提示，例如 [version]
+
+# 自訂規則：公司專屬的敏感編號
+custom: []
+  # - name: exam_ticket         # 准考證號：看長相
+  #   pattern: 'EX\d{8}'
+  #   action: mask
+  # - name: member_no           # 會員編號：看欄位名稱
+  #   field: member_no
+  #   action: hmac              # 假名化：換成固定代號，例如 MEM_3f9a1c0be27d（需要 .env 設 DLP_PEPPER）
+  #   prefix: MEM_              # 假名化要填前綴：大寫英數字或底線、以底線結尾、2–12 字，不能和其他類型重複
+  # - name: glued_card          # 卡號與其他數字黏在一起（例如直接接 CVV）時，內建規則會放行；需要擋就打開這條
+  #   pattern: '(?<![0-9])[0-9]{16,22}(?![0-9])'   # 不經過檢查碼，範圍太寬會連訂單編號一起遮
+  #   action: mask
+
+# 白名單：誤判時排除
+allowlist:
+  fields: [rid, trace_id]     # 這些欄位的值一律不處理
+  patterns: []                # 符合的值一律不處理
+
+# 設定調整畫面（/admin）：預設只接受從本機打開
+# admin:
+#   enabled: true             # false = 關掉畫面與管理 API（回 404）
+#   allow_from: [127.0.0.1, "::1"]   # 要從別台電腦管理就加入那台的位址（IP 或網段）；放在容器裡時要加容器網路的閘道位址
+#   host_names: []            # 除了 IP 與 localhost，網址還可以用這些名稱（例如同一個 docker 網路裡的服務名 processor）；不含埠號
+#   lookup_enabled: true      # false = 關掉「查代號」（真號碼換代號）分頁與 API，假名化照常

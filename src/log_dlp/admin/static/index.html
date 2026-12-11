@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log DLP 設定</title>
+<link rel="stylesheet" href="/admin/static/admin.css">
+</head>
+<body>
+<div class="banner" data-testid="banner-pepper" role="alert" hidden>
+  <span>金鑰換過了：新的 log 的代號會跟以前不同，串不起來。確認是有意更換後按『我知道了』</span>
+  <button type="button" class="btn red" data-testid="btn-pepper-ack">我知道了</button>
+</div>
+<header class="bar">
+  <h1>Log DLP 設定</h1>
+  <span class="chip" data-testid="ai-status">AI 輔助：讀取中</span>
+</header>
+
+<main>
+  <section class="box">
+    <div class="box-head">
+      <h2>遮罩規則</h2>
+      <div class="box-tools">
+        <span class="muted" data-testid="version"></span>
+        <button type="button" class="btn" data-testid="btn-add" id="btn-add">＋ 新增規則</button>
+      </div>
+    </div>
+    <div id="panel-top"></div>
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab" role="tab" data-tab="mask" data-testid="tab-mask">要遮的</button>
+      <button type="button" class="tab" role="tab" data-tab="not_mask" data-testid="tab-not-mask">不要遮的</button>
+      <button type="button" class="tab" role="tab" data-tab="history" data-testid="tab-history">修改紀錄</button>
+      <button type="button" class="tab" role="tab" data-tab="lookup" data-testid="tab-lookup">查代號</button>
+    </div>
+    <!-- Demo 模式、還沒登入時由 nav.js 顯示 -->
+    <a class="demo-hint" data-testid="demo-login-hint" data-session-key="dlp_admin_session" href="/admin/login" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4.8 20c.9-3.6 3.7-5.6 7.2-5.6s6.3 2 7.2 5.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>用帳號密碼登入</a>
+    <div id="view"><p class="muted">讀取中…</p></div>
+  </section>
+</main>
+
+<div class="toast" data-testid="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="/admin/static/nav.js"></script>
+<script src="/admin/static/admin.js"></script>
+</body>
+</html>

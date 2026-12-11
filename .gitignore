@@ -1,0 +1,16 @@
+# 祕密：pepper、AES 金鑰、ES 密碼，絕不進 repo
+.env
+*.key
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# 打包產物
+dist/
+build/
