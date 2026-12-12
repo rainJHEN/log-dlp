@@ -3,6 +3,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from log_dlp import __version__
 from log_dlp.server import create_app
 from log_dlp.sink import SinkUnavailable
 from log_dlp.watcher import ConfigWatcher
@@ -76,9 +77,9 @@ def test_healthz_and_stats(make):
     client, p = make(FakeSink())
     client.post("/ingest", json=[{"log": "password=abc id A123456789"}])
     s = client.get("/stats").json()
-    assert s["processed"] == 1 and s["dropped"] == 1 and s["by_type"]["tw_id"] == 1 and s["version"] == "0.10.0"
+    assert s["processed"] == 1 and s["dropped"] == 1 and s["by_type"]["tw_id"] == 1 and s["version"] == __version__
     h = client.get("/healthz").json()
-    assert h["status"] == "degraded" and "hmac→mask" in h["degraded"] and h["version"] == "0.10.0"
+    assert h["status"] == "degraded" and "hmac→mask" in h["degraded"] and h["version"] == __version__
     p.write_text("builtin: [oops", encoding="utf-8")
     assert client.get("/healthz").json()["config_error"]
 

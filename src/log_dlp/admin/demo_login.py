@@ -5,7 +5,10 @@
 - 兩組帳密寫死在這裡（只為了 Demo）。比對時每一組的帳號、密碼都用固定時間比對，全部比完才決定，
   錯誤一律「帳號或密碼不正確」，不透露是哪個錯。輸入次數有上限（沿用調閱頁登入：每分鐘 10 次）。
 - 登入成功換得的 session 就是設定畫面、調閱頁原本的 session（同一個 _Access）：
-  工程師只拿設定畫面的；主管兩個都拿，但主管存取碼沒設（調閱頁沒啟用）時只拿設定畫面的。
+  工程師只拿設定畫面的（改遮罩規則）；主管只拿調閱頁的（調閱原文）。主管存取碼沒設（調閱頁沒啟用）時
+  主管帳號沒有能開的頁面，登入回 409 說明。
+- 登出（POST /admin/login/logout）：作廢請求標頭帶的設定畫面／調閱頁 session；不認得的也回成功。
+  不需要 Demo 模式（Demo 結束後舊分頁照樣能登出），但一樣過共用的三項檢查。
 - 密碼只放在請求本體，不進任何回應、log、例外訊息。
 """
 from __future__ import annotations
@@ -17,12 +20,14 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 from ..watcher import ConfigWatcher
-from .api import NO_CACHE, STATIC_DIR, ApiError, _Access, _base_checks, _body, _str, client_host
+from .api import NO_CACHE, SESSION_HEADER, STATIC_DIR, ApiError, _Access, _base_checks, _body, _str, client_host
+from .supervisor import SESSION_HEADER as ARCHIVE_SESSION_HEADER
 from .lookup import RateLimit
 
 DEMO_OFF = "帳號密碼登入只在 Demo 模式提供"
 BAD_LOGIN = "帳號或密碼不正確"
 TOO_FREQUENT = "嘗試太頻繁，請稍後再試"
+ARCHIVE_OFF = "調閱頁沒有啟用（沒設主管存取碼），主管帳號不能登入"
 
 PREFIX = "/admin/login"
 LOGIN_PER_MINUTE = 10
@@ -60,7 +65,7 @@ def _error(e: ApiError) -> JSONResponse:
 def demo_login_router(watcher: ConfigWatcher, deps: DemoLoginDeps, admin_access: _Access,
                       sup_access: _Access | None) -> APIRouter:
     """admin_access、sup_access 是設定畫面與調閱頁正在用的同一份 _Access；sup_access 為 None 表示
-    主管存取碼沒設（調閱頁沒啟用），主管登入時就只拿設定畫面的 session。
+    主管存取碼沒設（調閱頁沒啟用），主管帳號不能登入（回 409）。
     每個請求先過共用的三項檢查；錯誤也在這裡轉成回應，才能一樣帶 no-cache。"""
     router = APIRouter(prefix=PREFIX)
 
@@ -93,12 +98,26 @@ def demo_login_router(watcher: ConfigWatcher, deps: DemoLoginDeps, admin_access:
             found = _match(username, password)
             if found is None:
                 raise ApiError(403, BAD_LOGIN)
+            name, role, next_page = found
+            if role == "manager" and sup_access is None:
+                raise ApiError(409, ARCHIVE_OFF)
         except ApiError as e:
             return _error(e)
-        name, role, next_page = found
-        archive_session = sup_access.new_session() if role == "manager" and sup_access is not None else None
+        manager = role == "manager"
         return JSONResponse({"role": role, "username": name, "next": next_page,
-                             "admin_session": admin_access.new_session(),
-                             "archive_session": archive_session}, headers=NO_CACHE)
+                             "admin_session": None if manager else admin_access.new_session(),
+                             "archive_session": sup_access.new_session() if manager else None},
+                            headers=NO_CACHE)
+
+    @router.post("/logout")
+    def logout(request: Request, host: str = Depends(client_host)):
+        try:
+            _base_checks(request, host, watcher.current())
+        except ApiError as e:
+            return _error(e)
+        admin_access.revoke(request.headers.get(SESSION_HEADER))
+        if sup_access is not None:
+            sup_access.revoke(request.headers.get(ARCHIVE_SESSION_HEADER))
+        return JSONResponse({"ok": True}, headers=NO_CACHE)
 
     return router

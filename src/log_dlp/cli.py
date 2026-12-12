@@ -59,8 +59,10 @@ def _serve(args: argparse.Namespace) -> int:
     log_config = copy.deepcopy(uvicorn.config.LOGGING_CONFIG)
     log_config.setdefault("filters", {})["hide_access_code"] = {"()": "log_dlp.admin.api.HideAccessCode"}
     log_config["loggers"]["uvicorn.access"]["filters"] = ["hide_access_code"]
-    # 封存鏈只能有一個寫入者：維持單一程序（不要加 workers）
-    uvicorn.run(app, host=args.host, port=args.port, log_config=log_config)
+    # 封存鏈只能有一個寫入者：維持單一程序（不要加 workers）。
+    # proxy_headers=False：uvicorn 預設會照 X-Forwarded-For／-Proto 改寫來源位址與 scheme（信任 127.0.0.1 來的連線），
+    # 這會讓「來源只看連線本身」不成立；代理的處理交給閘門自己依 admin.trusted_proxies 判斷
+    uvicorn.run(app, host=args.host, port=args.port, log_config=log_config, proxy_headers=False)
     return 0
 
 

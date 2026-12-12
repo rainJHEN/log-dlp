@@ -7,7 +7,7 @@ from log_dlp import cli
 
 
 def test_version_from_metadata():
-    assert log_dlp.__version__ == importlib.metadata.version("log-dlp") == "0.10.0"
+    assert log_dlp.__version__ == importlib.metadata.version("log-dlp") == "0.11.0"
 
 
 def test_base_import_loads_no_server_deps():
@@ -18,4 +18,4 @@ def test_base_import_loads_no_server_deps():
 
 def test_cli_version(capsys):
     assert cli.main(["--version"]) == 0
-    assert capsys.readouterr().out.strip() == "log-dlp 0.10.0"
+    assert capsys.readouterr().out.strip() == "log-dlp 0.11.0"

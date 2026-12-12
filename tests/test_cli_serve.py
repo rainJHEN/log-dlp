@@ -75,6 +75,12 @@ def test_serve_prints_admin_address_with_code(monkeypatch, tmp_path, capsys):
     assert client.get("/admin/api/state", headers={"X-Admin-Session": sid}).status_code == 200
 
 
+def test_serve_disables_uvicorn_proxy_headers(monkeypatch, tmp_path):
+    """來源位址與 scheme 由閘門自己依 admin.trusted_proxies 判斷：uvicorn 不能先照 X-Forwarded-* 改寫 client 與 scheme。"""
+    seen = _serve(monkeypatch, tmp_path)
+    assert seen["kw"]["proxy_headers"] is False
+
+
 def test_serve_random_code_and_hidden_in_access_log(monkeypatch, tmp_path, capsys):
     monkeypatch.delenv("DLP_ADMIN_TOKEN", raising=False)
     seen = _serve(monkeypatch, tmp_path)

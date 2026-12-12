@@ -84,6 +84,7 @@ class Config:
     admin_enabled: bool = True
     admin_allow_from: tuple[str, ...] = DEFAULT_ADMIN_ALLOW_FROM
     admin_host_names: tuple[str, ...] = ()
+    admin_trusted_proxies: tuple[str, ...] = ()   # 來源在這裡的連線才相信 X-Forwarded-Proto
     hmac_prefix: dict[str, str] = field(default_factory=lambda: dict(BUILTIN_PREFIXES))
     admin_lookup_enabled: bool = True
     archive_signing_key_env: str = "ARCHIVE_SIGNING_KEY"
@@ -276,20 +277,26 @@ def _parse_host_names(adm: Mapping) -> tuple[str, ...]:
     return tuple(name.lower() for name in names)
 
 
-def _parse_admin(data: Mapping) -> tuple[bool, tuple[str, ...], bool, tuple[str, ...]]:
+def _parse_networks(adm: Mapping, key: str) -> tuple[str, ...]:
+    """admin.allow_from／admin.trusted_proxies：IP 或 CIDR 的清單。"""
+    entries = _str_list(adm, key, "admin")
+    for i, entry in enumerate(entries):
+        try:
+            ipaddress.ip_network(entry, strict=False)
+        except ValueError:
+            raise ConfigError(f"admin.{key}[{i}] 不是有效的 IP 或 CIDR") from None
+    return entries
+
+
+def _parse_admin(data: Mapping) -> tuple[bool, tuple[str, ...], bool, tuple[str, ...], tuple[str, ...]]:
     adm = _section(data, "admin")
     enabled = _opt_bool(adm, "enabled", "admin", True)
     lookup_enabled = _opt_bool(adm, "lookup_enabled", "admin", True)
     host_names = _parse_host_names(adm)
-    if adm.get("allow_from") is None:
-        return enabled, DEFAULT_ADMIN_ALLOW_FROM, lookup_enabled, host_names
-    allow_from = _str_list(adm, "allow_from", "admin")
-    for i, entry in enumerate(allow_from):
-        try:
-            ipaddress.ip_network(entry, strict=False)
-        except ValueError:
-            raise ConfigError(f"admin.allow_from[{i}] 不是有效的 IP 或 CIDR") from None
-    return enabled, allow_from, lookup_enabled, host_names
+    # trusted_proxies：來源在這裡面的連線才相信 X-Forwarded-Proto（放在反向代理後面用）；預設空
+    trusted_proxies = _parse_networks(adm, "trusted_proxies")
+    allow_from = DEFAULT_ADMIN_ALLOW_FROM if adm.get("allow_from") is None else _parse_networks(adm, "allow_from")
+    return enabled, allow_from, lookup_enabled, host_names, trusted_proxies
 
 
 # 四類在畫面上的名稱（錯誤訊息用；與 admin.view.TYPE_LABELS 一致）
@@ -406,7 +413,7 @@ def parse_config(text: str, *, pepper: str | None = None, env: Mapping[str, str]
 
     builtin, builtin_keep_ends, builtin_paused = _parse_builtin(data)
     custom, custom_keep_ends = _parse_custom(data.get("custom"))
-    admin_enabled, admin_allow_from, admin_lookup_enabled, admin_host_names = _parse_admin(data)
+    admin_enabled, admin_allow_from, admin_lookup_enabled, admin_host_names, admin_trusted_proxies = _parse_admin(data)
     hmac_prefix = {**BUILTIN_PREFIXES, **{r.name: r.prefix for r in custom if r.prefix is not None}}
 
     fields = allow.get("fields", ["rid", "trace_id"])
@@ -449,6 +456,7 @@ def parse_config(text: str, *, pepper: str | None = None, env: Mapping[str, str]
         admin_enabled=admin_enabled,
         admin_allow_from=admin_allow_from,
         admin_host_names=admin_host_names,
+        admin_trusted_proxies=admin_trusted_proxies,
         hmac_prefix=hmac_prefix,
         admin_lookup_enabled=admin_lookup_enabled,
         archive_signing_key_env=_req_str(sec, "archive_signing_key_env", "secrets", "ARCHIVE_SIGNING_KEY"),

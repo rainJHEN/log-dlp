@@ -7,11 +7,11 @@ Log 敏感資料偵測與脫敏閘門：在 log 寫進 Elasticsearch 之前找�
 目前只發佈在 GitHub（<https://github.com/rainJHEN/log-dlp>），沒有上 PyPI，請照下面兩行安裝：
 
 ```powershell
-pip install "git+https://github.com/rainJHEN/log-dlp@v0.10.0"                     # 基本款：函式庫，只依賴 pyyaml
-pip install "log-dlp[server] @ git+https://github.com/rainJHEN/log-dlp@v0.10.0"    # 服務版：加上 HTTP 服務、熱重載、ES 寫入
+pip install "git+https://github.com/rainJHEN/log-dlp@v0.11.0"                     # 基本款：函式庫，只依賴 pyyaml
+pip install "log-dlp[server] @ git+https://github.com/rainJHEN/log-dlp@v0.11.0"    # 服務版：加上 HTTP 服務、熱重載、ES 寫入
 ```
 
-`@v0.10.0` 是版本標籤，換版本就改這裡。**不要只打 `pip install log-dlp`**：那會去 PyPI 找同名套件，而 PyPI 上的 `log-dlp` 不是這個專案，可能是別人搶註的（依賴混淆）。
+`@v0.11.0` 是版本標籤，換版本就改這裡。**不要只打 `pip install log-dlp`**：那會去 PyPI 找同名套件，而 PyPI 上的 `log-dlp` 不是這個專案，可能是別人搶註的（依賴混淆）。
 
 | 裝法 | 內容 | 依賴 |
 | --- | --- | --- |
@@ -204,6 +204,16 @@ admin:
 - **從別台電腦管理**：把那台電腦的位址加進 `admin.allow_from`（例如 `192.168.1.20` 或 `192.168.1.0/24`），再用**閘門的 IP** 加上印出網址裡的存取碼打開（例如 `http://192.168.1.10:8080/admin?token=…`），不要用電腦名稱
 - **docker compose 部署**：從主機瀏覽器打進容器的請求，來源位址是 compose 內部網路的閘道（不是 `127.0.0.1`），專案的 `config/dlp.yaml` 已預先列好（`172.19.0.1`）。同一台電腦上的其他容器（例如網站本身）不論直接連閘門，或經 `host.docker.internal` 繞回主機的 `127.0.0.1:8080`，來源也會是閘道或不在清單裡，所以**一律要存取碼**：沒有存取碼的容器打不開畫面、也改不了設定（有整合測試確認）。如果你的電腦打開畫面時顯示「只允許從閘門所在的電腦打開設定畫面」，代表 compose 網路的網段不同：用 `docker network inspect sec-scanner_default` 查 `Gateway`，把那個位址寫進 `allow_from`。compose 的 8080 仍只開在 `127.0.0.1`，別台電腦連不到
 - **讓同一個 docker 網路裡的容器用服務名稱連**：網址只接受 IP 或 `localhost`（擋 DNS rebinding）。如果另一個容器要用 `http://processor:8080` 這種服務名稱連閘門，把名稱寫進 `admin.host_names`（例如 `[processor]`）。只能寫英文字母、數字、`-`、`.`，不能寫 IP、不含埠號，比對不分大小寫，而且要整個名稱相同（`processor.evil.example` 不算）。這只放寬「網址用什麼名稱」，來源位址仍要在 `allow_from` 裡、不是本機仍要存取碼。只寫你自己網路裡才查得到的名稱，不要寫公開網域。主管調閱頁（`/admin/archive`）和設定畫面用同一套網址檢查，`admin.host_names` 對它一樣有效：寫進去的名稱也能用來打開調閱頁
+- **放在反向代理或 Cloudflare 通道後面**（v0.11.0 起）：代理對外是 `https://`、對閘門是 `http://`，瀏覽器送的 `Origin` 是 https、閘門自己算出來的是 http，同源檢查會對不上而回 403。設定兩項就好：
+
+  ```yaml
+  admin:
+    allow_from: [127.0.0.1, "::1", 172.19.0.1]   # 代理連進來的來源位址（docker compose 時是閘道）
+    host_names: [demo.trycloudflare.com]          # 代理的公開主機名稱
+    trusted_proxies: [172.19.0.1]                 # 只有來自這些位址的連線才相信 X-Forwarded-Proto
+  ```
+
+  `trusted_proxies` 只影響「scheme 怎麼算」：來源位址永遠看連線本身、不看 `X-Forwarded-For`，所以 `allow_from` 要放的是代理的位址，而且非本機一樣要存取碼。`X-Forwarded-Proto` 只接受 `http`／`https`，其他值當沒帶；閘門啟動時把 uvicorn 自己的代理標頭處理關掉（`proxy_headers=False`），所以只有這裡列的位址算數。**代理和閘門在同一台機器、轉到 `127.0.0.1` 時**（閘門直接跑在主機上、不是 docker compose），要把 `127.0.0.1` 列進 `trusted_proxies`，而且從那一刻起 127.0.0.1 來的連線**不再算本機**（打開畫面一律要存取碼）——不然經過代理進來的每個人都會被當成本機、不用存取碼。用 Cloudflare 臨時通道（不用帳號）：`winget install Cloudflare.cloudflared` 後執行 `cloudflared tunnel --url http://127.0.0.1:8080`，它印出的 `https://xxx.trycloudflare.com` **每次都不一樣**，把主機名稱填進 `host_names`、存檔 1 秒生效；關掉 cloudflared 網址就失效。通道開著時 `/admin`（存取碼）和 Demo 模式的登入頁（寫死的帳密）都是全網路可達，只在展示時開、講完就關；登入次數上限（每分鐘 10 次）是整個閘門共用、不分來源，外面有人一直亂試時你自己也會暫時登不進去。
 
 ### AI 輔助（選填）
 

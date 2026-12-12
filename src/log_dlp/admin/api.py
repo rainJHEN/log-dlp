@@ -145,6 +145,15 @@ class _Access:
             self._sessions.popitem(last=False)
         return sid
 
+    def revoke(self, sid: str | None) -> None:
+        """登出：作廢這個 session。不認得的、空的都不做事（不透露 session 有沒有效）。"""
+        if not sid:
+            return
+        given = sid.encode("utf-8")
+        for known in list(self._sessions):  # 和 session_ok 一樣逐一以固定時間比對
+            if secrets.compare_digest(given, known.encode("utf-8")):
+                self._sessions.pop(known, None)
+
     def session_ok(self, sid: str | None) -> bool:
         if not sid:
             return False
@@ -203,10 +212,23 @@ def _host_is_local_name(hostname: str, host_names: tuple[str, ...]) -> bool:
     return True
 
 
-def _same_origin(request: Request, host_names: tuple[str, ...]) -> bool:
+_FORWARDED_SCHEMES = {"http", "https"}
+
+
+def _own_scheme(request: Request, host: str, trusted_proxies: tuple[str, ...]) -> str:
+    """自己的 scheme：連線來源（socket，不看 X-Forwarded-For）在 admin.trusted_proxies 裡，而且
+    X-Forwarded-Proto 是 http／https 時才採用它（反向代理對外是 https、對閘門是 http 的情況）；否則用閘門看到的。"""
+    if trusted_proxies and _allowed(host, trusted_proxies):
+        forwarded = request.headers.get("x-forwarded-proto", "").strip().lower()
+        if forwarded in _FORWARDED_SCHEMES:
+            return forwarded
+    return request.url.scheme
+
+
+def _same_origin(request: Request, host_names: tuple[str, ...], scheme: str | None = None) -> bool:
     """擋跨站請求與 DNS rebinding：Host 必須是 IP、localhost 或 admin.host_names 裡的名稱；
-    有 Origin 時須與自己相同；瀏覽器標明 cross-site 的一律拒絕。"""
-    own = _origin(request.url.scheme, request.headers.get("host", ""))
+    有 Origin 時須與自己相同；瀏覽器標明 cross-site 的一律拒絕。scheme 沒給時用閘門看到的。"""
+    own = _origin(scheme or request.url.scheme, request.headers.get("host", ""))
     if own is None or not _host_is_local_name(own[1], host_names):
         return False
     if request.headers.get("sec-fetch-site", "").lower() == "cross-site":
@@ -374,7 +396,7 @@ def _base_checks(request: Request, host: str, cfg: Config) -> None:
         raise ApiError(404, NOT_FOUND)
     if not _allowed(host, cfg.admin_allow_from):
         raise ApiError(403, FORBIDDEN)
-    if not _same_origin(request, cfg.admin_host_names):
+    if not _same_origin(request, cfg.admin_host_names, _own_scheme(request, host, cfg.admin_trusted_proxies)):
         raise ApiError(403, NOT_FROM_PAGE)
 
 
@@ -385,8 +407,10 @@ def admin_router(watcher: ConfigWatcher, store: ConfigStore, access: _Access,
     rate_limit = rate_limit or RateLimit()
 
     def guard(request: Request, host: str = Depends(client_host)) -> None:
-        _base_checks(request, host, watcher.current())
-        local = _loopback(host)
+        cfg = watcher.current()
+        _base_checks(request, host, cfg)
+        # 127.0.0.1 若列在 trusted_proxies（代理和閘門同一台、轉到本機），從它來的就是外面的人，不算本機
+        local = _loopback(host) and not _allowed(host, cfg.admin_trusted_proxies)
         if request.method == "GET" and request.url.path == "/admin" and "token" in request.query_params:
             if access.code_ok(request.query_params["token"]):
                 raise _Login(access.new_session())

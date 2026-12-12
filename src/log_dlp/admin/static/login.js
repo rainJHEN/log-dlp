@@ -32,7 +32,8 @@
   function saveSessions(data) {
     try {
       for (const key of Object.values(KEYS)) sessionStorage.removeItem(key);
-      sessionStorage.setItem(KEYS.admin, data.admin_session);
+      // 工程師只有設定畫面的 session、主管只有調閱頁的
+      if (data.admin_session) sessionStorage.setItem(KEYS.admin, data.admin_session);
       if (data.archive_session) sessionStorage.setItem(KEYS.archive, data.archive_session);
       sessionStorage.setItem(KEYS.user, JSON.stringify({ role: data.role, username: data.username }));
       return true;
@@ -113,7 +114,7 @@
         showError(UNREACHABLE);
         return;
       }
-      if (!res.ok || !res.data.admin_session) {
+      if (!res.ok || !(res.data.admin_session || res.data.archive_session)) {
         setBusy(false);
         showError(res.data.error || FAILED);
         pass.value = "";

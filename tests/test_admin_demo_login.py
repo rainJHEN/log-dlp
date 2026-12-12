@@ -67,7 +67,8 @@ def test_page_served_no_cache(make):
     assert r.headers["x-frame-options"] == "DENY"
 
 
-def test_manager_gets_both_sessions(make):
+def test_manager_gets_only_archive_session(make):
+    """主管只能調閱原文：拿調閱頁的 session，不拿設定畫面的（遮罩規則交給工程師）。"""
     client = make()
     r = login(client, "manager")
     assert r.status_code == 200
@@ -75,9 +76,11 @@ def test_manager_gets_both_sessions(make):
     body = r.json()
     assert set(body) == {"role", "username", "next", "admin_session", "archive_session"}
     assert body["role"] == "manager" and body["username"] == "manager" and body["next"] == "/admin/archive"
-    assert client.get("/admin/api/state", headers={ADMIN_HEADER: body["admin_session"]}).status_code == 200
+    assert body["admin_session"] is None
     r = client.get("/admin/archive/api/state", headers={SUP_HEADER: body["archive_session"]})
     assert r.status_code == 200
+    r = client.get("/admin/api/state", headers={ADMIN_HEADER: body["archive_session"]})
+    assert r.status_code == 403  # 調閱頁的 session 打不開設定畫面
 
 
 def test_engineer_only_admin_session(make):
@@ -146,13 +149,58 @@ def test_default_rate_limit_is_ten_per_minute():
 
 
 def test_manager_without_supervisor_token(make):
-    client = make(token=None)
-    r = login(client, "manager")
-    assert r.status_code == 200
-    body = r.json()
-    assert body["role"] == "manager" and body["next"] == "/admin/archive"
-    assert body["archive_session"] is None
-    assert client.get("/admin/api/state", headers={ADMIN_HEADER: body["admin_session"]}).status_code == 200
+    """主管存取碼沒設＝調閱頁沒啟用：主管帳號沒有能開的頁面，登入直接說明，不退而給設定畫面。"""
+    r = login(make(token=None), "manager")
+    assert r.status_code == 409 and r.json() == {"error": dl.ARCHIVE_OFF}
+    assert login(make(token=None), "engineer").status_code == 200
+
+
+LOGOUT = "/admin/login/logout"
+
+
+def test_logout_revokes_engineer_session(make):
+    client = make()
+    sid = login(client, "engineer").json()["admin_session"]
+    assert client.get("/admin/api/state", headers={ADMIN_HEADER: sid}).status_code == 200
+    r = client.post(LOGOUT, headers={ADMIN_HEADER: sid})
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert r.headers["cache-control"] == "no-cache"
+    assert client.get("/admin/api/state", headers={ADMIN_HEADER: sid}).status_code == 403
+
+
+def test_logout_revokes_manager_session(make):
+    client = make()
+    sid = login(client, "manager").json()["archive_session"]
+    assert client.post(LOGOUT, headers={SUP_HEADER: sid}).status_code == 200
+    r = client.get("/admin/archive/api/state", headers={SUP_HEADER: sid})
+    assert r.status_code == 403 and r.json() == {"error": sup.SUP_NEED_LOGIN}
+
+
+def test_logout_only_revokes_given_session(make):
+    client = make()
+    mine = login(client, "engineer").json()["admin_session"]
+    other = login(client, "engineer").json()["admin_session"]
+    client.post(LOGOUT, headers={ADMIN_HEADER: mine})
+    assert client.get("/admin/api/state", headers={ADMIN_HEADER: other}).status_code == 200
+
+
+@pytest.mark.parametrize("headers", [{}, {ADMIN_HEADER: "made-up"}, {SUP_HEADER: "made-up"}])
+def test_logout_unknown_or_missing_session_ok(make, headers):
+    """不認得的 session 也回成功：登出不透露 session 有沒有效；按兩次登出也不會出錯。"""
+    r = make().post(LOGOUT, headers=headers)
+    assert r.status_code == 200 and r.json() == {"ok": True}
+
+
+def test_logout_works_after_demo_mode_off(make):
+    """Demo 模式關了，舊分頁按登出照樣成功（只作廢 session，不需要 Demo 模式）。"""
+    assert make(demo=False).post(LOGOUT, headers={ADMIN_HEADER: "x"}).status_code == 200
+
+
+def test_logout_checks_source_and_origin(make):
+    r = make(host="192.168.1.5").post(LOGOUT, headers={ADMIN_HEADER: "x"})
+    assert r.status_code == 403
+    r = make().post(LOGOUT, headers={ADMIN_HEADER: "x", "Origin": "http://evil.example"})
+    assert r.status_code == 403
 
 
 def test_password_never_echoed(make, caplog):

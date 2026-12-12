@@ -232,3 +232,18 @@ def test_context_keeps_words_as_written():
     # 原文清單與正規化後的清單一一對應，偵測用的欄位不變
     assert {normalize_key(w) for w in cfg.context.sensitive_words} == set(cfg.context.sensitive)
     assert {normalize_key(w) for w in cfg.context.not_sensitive_words} == cfg.context.not_sensitive
+
+
+def test_trusted_proxies_default_empty():
+    assert parse_config("admin:\n  enabled: true\n", env={}).admin_trusted_proxies == ()
+
+
+def test_trusted_proxies_parsed():
+    cfg = parse_config("admin:\n  trusted_proxies: [172.19.0.1, 10.0.0.0/8, '::1']\n", env={})
+    assert cfg.admin_trusted_proxies == ("172.19.0.1", "10.0.0.0/8", "::1")
+
+
+@pytest.mark.parametrize("text", ["admin:\n  trusted_proxies: [not-an-ip]\n", "admin:\n  trusted_proxies: 172.19.0.1\n"])
+def test_trusted_proxies_invalid(text):
+    with pytest.raises(ConfigError, match="admin.trusted_proxies"):
+        parse_config(text, env={})

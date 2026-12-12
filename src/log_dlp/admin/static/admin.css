@@ -366,6 +366,13 @@ body.login-page {
   box-shadow: 0 0 0 2px rgba(255, 255, 255, .16);
 }
 .nav-user { font-size: 13px; color: #e5e7eb; white-space: nowrap; }
+.nav-logout {
+  padding: 4px 12px; border: 1px solid rgba(255, 255, 255, .28); border-radius: 99px; background: transparent;
+  color: #e5e7eb; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; transition: background-color .15s;
+}
+.nav-logout:hover { background: rgba(255, 255, 255, .12); }
+.nav-logout:focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
+.nav-logout:disabled { opacity: .6; cursor: default; }
 
 /* 沒登入時的「用帳號密碼登入」連結（Demo 模式才由 nav.js 顯示） */
 .demo-hint {
@@ -392,7 +399,7 @@ body.login-page {
 .btn.denied-back:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .nav-tab, .nav-ext, .demo-hint, .btn.denied-back { transition: none; }
+  .nav-tab, .nav-ext, .nav-logout, .demo-hint, .btn.denied-back { transition: none; }
 }
 @media (max-width: 640px) {
   /* 第一行：品牌＋右邊狀態；第二行：可以橫向捲動的分頁 */

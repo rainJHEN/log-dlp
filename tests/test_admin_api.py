@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from log_dlp.admin import api
 from log_dlp.admin.ai import MSG_DISABLED, MSG_UNREACHABLE
+from log_dlp.admin.demo_login import BAD_LOGIN
 from log_dlp.admin.store import UNWRITABLE, ConfigStore, StoreUnavailable
 from log_dlp.server import create_app
 from log_dlp.watcher import ConfigWatcher
@@ -279,6 +280,79 @@ def test_foreign_origin_rejected(make):
     r = client.post("/admin/api/apply", json={**PHONE_OFF, "etag": etag(client)},
                     headers={"Origin": BASE, "Sec-Fetch-Site": "same-origin"})
     assert r.status_code == 200
+
+
+# ---- 放在反向代理（Cloudflare 通道等）後面：來源在 admin.trusted_proxies 裡才相信 X-Forwarded-Proto ----
+
+PROXY_YAML = SOURCE + "admin:\n  allow_from: [127.0.0.1, 172.19.0.1]\n  host_names: [demo.trycloudflare.com]\n  trusted_proxies: [172.19.0.1]\n"
+TUNNEL = {"Host": "demo.trycloudflare.com", "X-Forwarded-Proto": "https", "Origin": "https://demo.trycloudflare.com"}
+
+
+def _tunnel_login(client):
+    """非本機來源要存取碼：照通道的樣子打開帶存取碼的網址，拿 session。"""
+    r = client.get(f"/admin?token={CODE}", follow_redirects=False,
+                   headers={"Host": "demo.trycloudflare.com", "X-Forwarded-Proto": "https"})
+    assert r.status_code == 303, r.text
+    return {"X-Admin-Session": r.headers["location"].split("#s=", 1)[1]}
+
+
+def test_trusted_proxy_forwarded_proto_accepted(make):
+    client = make(PROXY_YAML, host="172.19.0.1")
+    h = {**TUNNEL, **_tunnel_login(client)}
+    assert client.get("/admin/api/state", headers=h).status_code == 200
+    assert client.post("/admin/api/check", json=NHI, headers=h).status_code == 200
+
+
+def test_forwarded_proto_ignored_from_untrusted_source(make):
+    client = make(PROXY_YAML.replace("trusted_proxies: [172.19.0.1]", "trusted_proxies: []"), host="172.19.0.1")
+    h = {**TUNNEL, **_tunnel_login(client)}
+    r = client.post("/admin/api/check", json=NHI, headers=h)
+    assert r.status_code == 403 and r.json() == {"error": NOT_FROM_PAGE}
+
+
+@pytest.mark.parametrize("value", ["HTTPS ", " https", "gopher", "", "https,http"])
+def test_forwarded_proto_odd_values(make, value):
+    client = make(PROXY_YAML, host="172.19.0.1")
+    h = {**TUNNEL, "X-Forwarded-Proto": value, **_tunnel_login(client)}
+    expected = 200 if value.strip().lower() == "https" else 403
+    assert client.post("/admin/api/check", json=NHI, headers=h).status_code == expected, value
+
+
+def test_trusted_proxy_covers_demo_login(make, tmp_path):
+    """Demo 登入 API 走同一個 _base_checks：透過信任的代理送 https Origin，得到的是「帳密不對」而不是「不是從畫面送出」。"""
+    p = tmp_path / "proxy.yaml"
+    p.write_text(PROXY_YAML, encoding="utf-8")
+    app = create_app(ConfigWatcher(p, interval=0), FakeSink(), ConfigStore(p), admin_token=CODE, demo_login=True)
+    app.dependency_overrides[api.client_host] = lambda: "172.19.0.1"
+    client = TestClient(app, base_url=BASE)
+    r = client.post("/admin/login/api", json={"username": "manager", "password": "wrong"}, headers=TUNNEL)
+    assert r.status_code == 403 and r.json() == {"error": BAD_LOGIN}, r.text   # 通過了來源與同源檢查，只是帳密錯
+    r = client.post("/admin/login/api", json={"username": "manager", "password": "wrong"},
+                    headers={**TUNNEL, "X-Forwarded-Proto": "http"})
+    assert r.status_code == 403 and r.json() == {"error": NOT_FROM_PAGE}
+
+
+LOOPBACK_PROXY_YAML = SOURCE + "admin:\n  host_names: [demo.trycloudflare.com]\n  trusted_proxies: [127.0.0.1]\n"
+
+
+def test_loopback_listed_as_trusted_proxy_is_not_local(make):
+    """代理和閘門同一台、轉到 127.0.0.1：把 127.0.0.1 列進 trusted_proxies 後，從它來的連線不再算「本機」，一樣要存取碼。"""
+    client = make(LOOPBACK_PROXY_YAML, host="127.0.0.1")
+    tunnel = {"Host": "demo.trycloudflare.com", "X-Forwarded-Proto": "https"}
+    r = client.get("/admin/api/state", headers=tunnel)
+    assert r.status_code == 403 and r.json() == {"error": api.NEED_CODE}
+    r = client.get("/admin?token=wrong", follow_redirects=False, headers=tunnel)
+    assert r.status_code == 403 and r.json() == {"error": api.NEED_CODE}   # 本機原本會放行舊網址，現在不行
+    r = client.get(f"/admin?token={CODE}", follow_redirects=False, headers=tunnel)
+    sid = r.headers["location"].split("#s=", 1)[1]
+    assert client.get("/admin/api/state", headers={**tunnel, "X-Admin-Session": sid}).status_code == 200
+
+
+def test_forwarded_proto_ignored_when_source_not_in_nonempty_list(make):
+    client = make(PROXY_YAML.replace("trusted_proxies: [172.19.0.1]", "trusted_proxies: [10.0.0.1]"), host="172.19.0.1")
+    h = {**TUNNEL, **_tunnel_login(client)}
+    r = client.post("/admin/api/check", json=NHI, headers=h)
+    assert r.status_code == 403 and r.json() == {"error": NOT_FROM_PAGE}
 
 
 def test_rebinding_host_rejected(make):
@@ -1003,3 +1077,14 @@ def test_pages_and_static_revalidate_every_time(make):
         r = client.get(path)
         assert r.status_code == 200, path
         assert r.headers.get("cache-control") == "no-cache", path
+
+
+def test_access_revoke():
+    access = api._Access("code-0123456789abcdef0123")
+    a, b = access.new_session(), access.new_session()
+    access.revoke(a)
+    assert not access.session_ok(a) and access.session_ok(b)
+    access.revoke(a)          # 已作廢的再作廢一次：不出錯
+    access.revoke("made-up")  # 不認得的：不出錯
+    access.revoke("")
+    assert access.session_ok(b)

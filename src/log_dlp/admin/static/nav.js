@@ -3,6 +3,8 @@
 //   用存取碼登入的流程沒有這個 key，頂端列維持原樣。
 // - 沒有 dlp_demo_user：問 GET /admin/login/api 是不是 Demo 模式，是而且這一頁的 session 是空的，
 //   才顯示 [data-testid="demo-login-hint"]（元素的 data-session-key 寫這一頁用哪個 key）。
+// - 主管只能開調閱頁：打開設定畫面就換到調閱頁。工程師打開調閱頁照舊由 archive.js 顯示「這個帳號不能調閱原文」。
+// - 右上角「登出」：請閘門作廢這個分頁的 session，清掉登入資訊，回登入頁。
 // 要在 admin.js／archive.js 之前載入：它們用 window.DLPNav 判斷角色、登入過期時導回登入頁。
 // 純 JavaScript，不用框架；畫面文字一律用 textContent，不用 innerHTML。
 "use strict";
@@ -10,7 +12,7 @@
 (() => {
   const KEYS = { admin: "dlp_admin_session", archive: "archiveSession", user: "dlp_demo_user" };
   const ROLES = {
-    manager: { label: "主管", avatar: "M", pages: ["admin", "archive"] },
+    manager: { label: "主管", avatar: "M", pages: ["archive"] },
     engineer: { label: "工程師", avatar: "E", pages: ["admin"] },
   };
   const PAGES = {
@@ -34,15 +36,40 @@
     return null;
   }
 
-  // 登入過期（session 被閘門重開或逾時作廢）：清掉這個分頁的登入資訊，回登入頁並顯示「登入已過期」
-  function expired() {
+  let leaving = false;  // 已經在換頁（換到角色的頁面、登出）：admin.js／archive.js 的錯誤不要再導去「登入已過期」
+
+  function clearLogin() {
     try {
       for (const key of Object.values(KEYS)) sessionStorage.removeItem(key);
     } catch (_) { /* 清不掉也照樣回登入頁 */ }
+  }
+
+  // 登入過期（session 被閘門重開或逾時作廢）：清掉這個分頁的登入資訊，回登入頁並顯示「登入已過期」
+  function expired() {
+    if (leaving) return;
+    clearLogin();
     location.replace("/admin/login?expired=1");
   }
 
-  window.DLPNav = Object.freeze({ user, expired });
+  // 登出：先請閘門作廢 session（失敗也照樣登出），再清掉這個分頁的登入資訊
+  async function logout() {
+    leaving = true;
+    const headers = {};
+    const adminSid = sessionOf(KEYS.admin), archiveSid = sessionOf(KEYS.archive);
+    if (adminSid) headers["X-Admin-Session"] = adminSid;
+    if (archiveSid) headers["X-Archive-Session"] = archiveSid;
+    try {
+      await fetch("/admin/login/logout", { method: "POST", headers, credentials: "omit", cache: "no-store" });
+    } catch (_) { /* 閘門連不上：session 留在閘門記憶體裡，閘門重開就失效 */ }
+    clearLogin();
+    location.replace("/admin/login");
+  }
+
+  function sessionOf(key) {
+    try { return sessionStorage.getItem(key) || ""; } catch (_) { return ""; }
+  }
+
+  window.DLPNav = Object.freeze({ user, expired, leaving: () => leaving });
 
   // ---- 小工具 --------------------------------------------------------------------------
   function el(tag, props = {}, ...kids) {
@@ -106,7 +133,8 @@
       el("span", { class: "chip amber nav-demo", testid: "nav-demo", text: "Demo" }),
       el("span", { class: "nav-who", title: who },
         el("span", { class: "nav-avatar", testid: "nav-avatar", "aria-hidden": "true", text: role.avatar }),
-        el("span", { class: "nav-user", testid: "nav-user", text: who })));
+        el("span", { class: "nav-user", testid: "nav-user", text: who })),
+      logoutButton());
 
     header.replaceChildren(
       el("div", { class: "nav-brand" }, shield(), el("span", { text: "Log DLP" })),
@@ -118,10 +146,16 @@
     header.dataset.testid = "site-nav";
   }
 
-  // ---- 「用帳號密碼登入」連結 ------------------------------------------------------------
-  function sessionOf(key) {
-    try { return sessionStorage.getItem(key) || ""; } catch (_) { return ""; }
+  function logoutButton() {
+    const button = el("button", { type: "button", class: "nav-logout", testid: "nav-logout", text: "登出" });
+    button.addEventListener("click", () => {
+      button.disabled = true;
+      logout();
+    });
+    return button;
   }
+
+  // ---- 「用帳號密碼登入」連結 ------------------------------------------------------------
 
   async function showLoginHint() {
     const hints = [...document.querySelectorAll('[data-testid="demo-login-hint"]')]
@@ -139,6 +173,11 @@
   }
 
   const me = user();
-  if (me) buildNav(me);
+  if (me && me.role === "manager" && currentPage() === "admin") {
+    // 主管沒有設定畫面（遮罩規則交給工程師）：換到調閱頁，不顯示這一頁
+    leaving = true;
+    document.documentElement.hidden = true;
+    location.replace(PAGES[ROLES[me.role].pages[0]].href);
+  } else if (me) buildNav(me);
   else showLoginHint();
 })();
