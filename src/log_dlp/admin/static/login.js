@@ -137,6 +137,16 @@
     show($("login-off"), true);
   }
 
+  // 「報名網站／Kibana」的網址照閘門設定（admin.site_url／admin.kibana_url）；只收 http(s):// 開頭的
+  function applyLinks(links) {
+    if (!links || typeof links !== "object") return;
+    for (const [key, testid] of [["site", "link-site"], ["kibana", "link-kibana"]]) {
+      const href = links[key];
+      const a = document.querySelector(`[data-testid="${testid}"]`);
+      if (a && typeof href === "string" && /^https?:\/\//i.test(href)) a.href = href;
+    }
+  }
+
   async function init() {
     let res;
     try {
@@ -147,7 +157,10 @@
     show($("login-loading"), false);
     if (res === null) showOff(UNREACHABLE);
     else if (!res.ok) showOff(res.data.error || FAILED);
-    else if (res.data.enabled === true) startForm();
+    else if (res.data.enabled === true) {
+      startForm();
+      applyLinks(res.data.links);  // 連結在 tpl-demo 裡，表單放上去之後才找得到
+    }
     else showOff(OFF);
   }
 

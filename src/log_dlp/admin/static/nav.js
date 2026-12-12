@@ -4,6 +4,7 @@
 // - 沒有 dlp_demo_user：問 GET /admin/login/api 是不是 Demo 模式，是而且這一頁的 session 是空的，
 //   才顯示 [data-testid="demo-login-hint"]（元素的 data-session-key 寫這一頁用哪個 key）。
 // - 主管只能開調閱頁：打開設定畫面就換到調閱頁。工程師打開調閱頁照舊由 archive.js 顯示「這個帳號不能調閱原文」。
+// - 分頁列的「報名網站／Kibana」連結照 GET /admin/login/api 回的 links（閘門設定 admin.site_url／admin.kibana_url）。
 // - 右上角「登出」：請閘門作廢這個分頁的 session，清掉登入資訊，回登入頁。
 // 要在 admin.js／archive.js 之前載入：它們用 window.DLPNav 判斷角色、登入過期時導回登入頁。
 // 純 JavaScript，不用框架；畫面文字一律用 textContent，不用 innerHTML。
@@ -19,7 +20,7 @@
     admin: { href: "/admin", label: "設定" },
     archive: { href: "/admin/archive", label: "調閱原文" },
   };
-  // 其他系統（Demo 用，網址寫死，跟 docker-compose 的埠一致）
+  // 其他系統（Demo 用）：先用跟 docker-compose 埠一致的預設網址，再照閘門設定（admin.site_url／admin.kibana_url）換掉
   const LINKS = [
     { testid: "nav-link-site", href: "http://localhost:8000/", label: "報名網站" },
     { testid: "nav-link-kibana", href: "http://127.0.0.1:5601/", label: "Kibana" },
@@ -146,6 +147,21 @@
     header.dataset.testid = "site-nav";
   }
 
+  // 問閘門設定的網址，換掉分頁列外部連結的 href；問不到就維持預設
+  async function applyLinks() {
+    let links = null;
+    try {
+      const r = await fetch("/admin/login/api", { credentials: "omit", cache: "no-store" });
+      if (r.ok) links = (await r.json()).links;
+    } catch (_) { /* 問不到就維持預設網址 */ }
+    if (!links || typeof links !== "object") return;
+    for (const [key, testid] of [["site", "nav-link-site"], ["kibana", "nav-link-kibana"]]) {
+      const href = links[key];
+      const a = document.querySelector(`[data-testid="${testid}"]`);
+      if (a && typeof href === "string" && /^https?:\/\//i.test(href)) a.href = href;
+    }
+  }
+
   function logoutButton() {
     const button = el("button", { type: "button", class: "nav-logout", testid: "nav-logout", text: "登出" });
     button.addEventListener("click", () => {
@@ -178,6 +194,9 @@
     leaving = true;
     document.documentElement.hidden = true;
     location.replace(PAGES[ROLES[me.role].pages[0]].href);
-  } else if (me) buildNav(me);
+  } else if (me) {
+    buildNav(me);
+    applyLinks();
+  }
   else showLoginHint();
 })();

@@ -7,11 +7,11 @@ Log 敏感資料偵測與脫敏閘門：在 log 寫進 Elasticsearch 之前找�
 目前只發佈在 GitHub（<https://github.com/rainJHEN/log-dlp>），沒有上 PyPI，請照下面兩行安裝：
 
 ```powershell
-pip install "git+https://github.com/rainJHEN/log-dlp@v0.11.0"                     # 基本款：函式庫，只依賴 pyyaml
-pip install "log-dlp[server] @ git+https://github.com/rainJHEN/log-dlp@v0.11.0"    # 服務版：加上 HTTP 服務、熱重載、ES 寫入
+pip install "git+https://github.com/rainJHEN/log-dlp@v0.12.0"                     # 基本款：函式庫，只依賴 pyyaml
+pip install "log-dlp[server] @ git+https://github.com/rainJHEN/log-dlp@v0.12.0"    # 服務版：加上 HTTP 服務、熱重載、ES 寫入
 ```
 
-`@v0.11.0` 是版本標籤，換版本就改這裡。**不要只打 `pip install log-dlp`**：那會去 PyPI 找同名套件，而 PyPI 上的 `log-dlp` 不是這個專案，可能是別人搶註的（依賴混淆）。
+`@v0.12.0` 是版本標籤，換版本就改這裡。**不要只打 `pip install log-dlp`**：那會去 PyPI 找同名套件，而 PyPI 上的 `log-dlp` 不是這個專案，可能是別人搶註的（依賴混淆）。
 
 | 裝法 | 內容 | 依賴 |
 | --- | --- | --- |
@@ -211,7 +211,11 @@ admin:
     allow_from: [127.0.0.1, "::1", 172.19.0.1]   # 代理連進來的來源位址（docker compose 時是閘道）
     host_names: [demo.trycloudflare.com]          # 代理的公開主機名稱
     trusted_proxies: [172.19.0.1]                 # 只有來自這些位址的連線才相信 X-Forwarded-Proto
+    site_url: https://site.trycloudflare.com/     # （v0.12.0 起）登入頁、分頁列上「報名網站 ↗」連到哪
+    kibana_url: "https://kb.trycloudflare.com/app/dashboards#/view/dlp-demo"   # 「Kibana ↗」連到哪
   ```
+
+  `site_url`／`kibana_url` 預設是 `http://localhost:8000/`、`http://127.0.0.1:5601/`：在閘門那台電腦上點得到，但從別台電腦（例如走通道的教室電腦）點會連到**那台電腦自己**的 8000／5601。走代理時把這兩個也換成對外網址，存檔 1 秒生效；只收 `http://`、`https://` 開頭的完整網址。
 
   `trusted_proxies` 只影響「scheme 怎麼算」：來源位址永遠看連線本身、不看 `X-Forwarded-For`，所以 `allow_from` 要放的是代理的位址，而且非本機一樣要存取碼。`X-Forwarded-Proto` 只接受 `http`／`https`，其他值當沒帶；閘門啟動時把 uvicorn 自己的代理標頭處理關掉（`proxy_headers=False`），所以只有這裡列的位址算數。**代理和閘門在同一台機器、轉到 `127.0.0.1` 時**（閘門直接跑在主機上、不是 docker compose），要把 `127.0.0.1` 列進 `trusted_proxies`，而且從那一刻起 127.0.0.1 來的連線**不再算本機**（打開畫面一律要存取碼）——不然經過代理進來的每個人都會被當成本機、不用存取碼。用 Cloudflare 臨時通道（不用帳號）：`winget install Cloudflare.cloudflared` 後執行 `cloudflared tunnel --url http://127.0.0.1:8080`，它印出的 `https://xxx.trycloudflare.com` **每次都不一樣**，把主機名稱填進 `host_names`、存檔 1 秒生效；關掉 cloudflared 網址就失效。通道開著時 `/admin`（存取碼）和 Demo 模式的登入頁（寫死的帳密）都是全網路可達，只在展示時開、講完就關；登入次數上限（每分鐘 10 次）是整個閘門共用、不分來源，外面有人一直亂試時你自己也會暫時登不進去。
 

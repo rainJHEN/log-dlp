@@ -69,4 +69,6 @@ allowlist:
 #   allow_from: [127.0.0.1, "::1"]   # 要從別台電腦管理就加入那台的位址（IP 或網段）；放在容器裡時要加容器網路的閘道位址
 #   host_names: []            # 除了 IP 與 localhost，網址還可以用這些名稱（例如同一個 docker 網路裡的服務名 processor、反向代理的公開主機名稱）；不含埠號
 #   trusted_proxies: []       # 放在反向代理（nginx、Caddy、Cloudflare 通道）後面時填代理的來源位址（IP 或網段）：來源在這裡的連線才相信 X-Forwarded-Proto；來源位址本身仍看連線、不看 X-Forwarded-For；代理轉到 127.0.0.1 時要列 127.0.0.1，列了之後本機連線就不再免存取碼
+#   site_url: http://localhost:8000/     # 登入頁與分頁列上「報名網站 ↗」連到哪（只收 http(s):// 開頭）；走反向代理或 Cloudflare 通道時填對外網址
+#   kibana_url: http://127.0.0.1:5601/   # 「Kibana ↗」連到哪；同上
 #   lookup_enabled: true      # false = 關掉「查代號」（真號碼換代號）分頁與 API，假名化照常

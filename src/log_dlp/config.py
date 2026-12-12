@@ -30,6 +30,10 @@ PREFIX_RE = re.compile(r"[A-Z0-9_]{1,11}_")  # 以 fullmatch 使用：大寫英�
 PEPPER_MIN_LEN = 32
 
 DEFAULT_ADMIN_ALLOW_FROM: tuple[str, ...] = ("127.0.0.1", "::1")
+# 閘門頁上方外部連結的預設網址（跟 docker-compose 的埠一致；走通道時在設定檔改成當天的網址）
+DEFAULT_ADMIN_SITE_URL = "http://localhost:8000/"
+DEFAULT_ADMIN_KIBANA_URL = "http://127.0.0.1:5601/"
+
 KEEP_ENDS_MAX = 50
 
 
@@ -85,6 +89,8 @@ class Config:
     admin_allow_from: tuple[str, ...] = DEFAULT_ADMIN_ALLOW_FROM
     admin_host_names: tuple[str, ...] = ()
     admin_trusted_proxies: tuple[str, ...] = ()   # 來源在這裡的連線才相信 X-Forwarded-Proto
+    admin_site_url: str = DEFAULT_ADMIN_SITE_URL       # 閘門頁上方「報名網站」連到哪
+    admin_kibana_url: str = DEFAULT_ADMIN_KIBANA_URL   # 閘門頁上方「Kibana」連到哪
     hmac_prefix: dict[str, str] = field(default_factory=lambda: dict(BUILTIN_PREFIXES))
     admin_lookup_enabled: bool = True
     archive_signing_key_env: str = "ARCHIVE_SIGNING_KEY"
@@ -288,7 +294,20 @@ def _parse_networks(adm: Mapping, key: str) -> tuple[str, ...]:
     return entries
 
 
-def _parse_admin(data: Mapping) -> tuple[bool, tuple[str, ...], bool, tuple[str, ...], tuple[str, ...]]:
+_LINK_URL = re.compile(r"https?://[^\s/?#]+[^\s]*", re.IGNORECASE)
+
+
+def _parse_link(adm: Mapping, key: str, default: str) -> str:
+    """admin.site_url／admin.kibana_url：閘門頁上方外部連結的網址，只收 http(s):// 開頭、沒有空白的完整網址。"""
+    value = adm.get(key)
+    if value is None:
+        return default
+    if not isinstance(value, str) or not _LINK_URL.fullmatch(value):
+        raise ConfigError(f"admin.{key} 必須是 http:// 或 https:// 開頭的完整網址")
+    return value
+
+
+def _parse_admin(data: Mapping) -> tuple[bool, tuple[str, ...], bool, tuple[str, ...], tuple[str, ...], str, str]:
     adm = _section(data, "admin")
     enabled = _opt_bool(adm, "enabled", "admin", True)
     lookup_enabled = _opt_bool(adm, "lookup_enabled", "admin", True)
@@ -296,7 +315,9 @@ def _parse_admin(data: Mapping) -> tuple[bool, tuple[str, ...], bool, tuple[str,
     # trusted_proxies：來源在這裡面的連線才相信 X-Forwarded-Proto（放在反向代理後面用）；預設空
     trusted_proxies = _parse_networks(adm, "trusted_proxies")
     allow_from = DEFAULT_ADMIN_ALLOW_FROM if adm.get("allow_from") is None else _parse_networks(adm, "allow_from")
-    return enabled, allow_from, lookup_enabled, host_names, trusted_proxies
+    site_url = _parse_link(adm, "site_url", DEFAULT_ADMIN_SITE_URL)
+    kibana_url = _parse_link(adm, "kibana_url", DEFAULT_ADMIN_KIBANA_URL)
+    return enabled, allow_from, lookup_enabled, host_names, trusted_proxies, site_url, kibana_url
 
 
 # 四類在畫面上的名稱（錯誤訊息用；與 admin.view.TYPE_LABELS 一致）
@@ -413,7 +434,8 @@ def parse_config(text: str, *, pepper: str | None = None, env: Mapping[str, str]
 
     builtin, builtin_keep_ends, builtin_paused = _parse_builtin(data)
     custom, custom_keep_ends = _parse_custom(data.get("custom"))
-    admin_enabled, admin_allow_from, admin_lookup_enabled, admin_host_names, admin_trusted_proxies = _parse_admin(data)
+    (admin_enabled, admin_allow_from, admin_lookup_enabled, admin_host_names, admin_trusted_proxies,
+     admin_site_url, admin_kibana_url) = _parse_admin(data)
     hmac_prefix = {**BUILTIN_PREFIXES, **{r.name: r.prefix for r in custom if r.prefix is not None}}
 
     fields = allow.get("fields", ["rid", "trace_id"])
@@ -457,6 +479,8 @@ def parse_config(text: str, *, pepper: str | None = None, env: Mapping[str, str]
         admin_allow_from=admin_allow_from,
         admin_host_names=admin_host_names,
         admin_trusted_proxies=admin_trusted_proxies,
+        admin_site_url=admin_site_url,
+        admin_kibana_url=admin_kibana_url,
         hmac_prefix=hmac_prefix,
         admin_lookup_enabled=admin_lookup_enabled,
         archive_signing_key_env=_req_str(sec, "archive_signing_key_env", "secrets", "ARCHIVE_SIGNING_KEY"),

@@ -9,6 +9,8 @@
   主管帳號沒有能開的頁面，登入回 409 說明。
 - 登出（POST /admin/login/logout）：作廢請求標頭帶的設定畫面／調閱頁 session；不認得的也回成功。
   不需要 Demo 模式（Demo 結束後舊分頁照樣能登出），但一樣過共用的三項檢查。
+- GET /admin/login/api 也回閘門頁上方「報名網站／Kibana」的網址（admin.site_url／admin.kibana_url），
+  登入頁與分頁列照它換連結；走 Cloudflare 通道時填當天的網址。
 - 密碼只放在請求本體，不進任何回應、log、例外訊息。
 """
 from __future__ import annotations
@@ -83,7 +85,9 @@ def demo_login_router(watcher: ConfigWatcher, deps: DemoLoginDeps, admin_access:
             _base_checks(request, host, watcher.current())
         except ApiError as e:
             return _error(e)
-        return JSONResponse({"enabled": deps.enabled}, headers=NO_CACHE)
+        cfg = watcher.current()
+        links = {"site": cfg.admin_site_url, "kibana": cfg.admin_kibana_url}
+        return JSONResponse({"enabled": deps.enabled, "links": links}, headers=NO_CACHE)
 
     @router.post("/api")
     async def login(request: Request, host: str = Depends(client_host)):

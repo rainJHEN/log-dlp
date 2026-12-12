@@ -49,15 +49,24 @@ def login(client, username, password=PASSWORD):
 def test_off_get_and_post(make):
     client = make(demo=False)
     r = client.get(API)
-    assert r.status_code == 200 and r.json() == {"enabled": False}
+    assert r.status_code == 200 and r.json() == {"enabled": False, "links": {"site": "http://localhost:8000/", "kibana": "http://127.0.0.1:5601/"}}
     r = login(client, "manager")
     assert r.status_code == 404 and r.json() == {"error": dl.DEMO_OFF}
 
 
 def test_on_get_reports_enabled(make):
     r = make().get(API)
-    assert r.status_code == 200 and r.json() == {"enabled": True}
+    assert r.status_code == 200 and r.json() == {"enabled": True, "links": {"site": "http://localhost:8000/", "kibana": "http://127.0.0.1:5601/"}}
     assert r.headers["cache-control"] == "no-cache"
+
+
+def test_get_reports_configured_links(make):
+    """閘門頁上方「報名網站／Kibana」的網址照設定檔（走 Cloudflare 通道時填當天的網址）。"""
+    yaml_text = REMOTE + ("  site_url: https://site-x.trycloudflare.com/\n"
+                          "  kibana_url: https://kb-y.trycloudflare.com/app/dashboards#/view/dlp-demo\n")
+    r = make(yaml_text=yaml_text).get(API)
+    assert r.json()["links"] == {"site": "https://site-x.trycloudflare.com/",
+                                 "kibana": "https://kb-y.trycloudflare.com/app/dashboards#/view/dlp-demo"}
 
 
 def test_page_served_no_cache(make):

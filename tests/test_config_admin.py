@@ -247,3 +247,23 @@ def test_trusted_proxies_parsed():
 def test_trusted_proxies_invalid(text):
     with pytest.raises(ConfigError, match="admin.trusted_proxies"):
         parse_config(text, env={})
+
+
+def test_links_default():
+    cfg = parse_config("admin:\n  enabled: true\n", env={})
+    assert cfg.admin_site_url == "http://localhost:8000/"
+    assert cfg.admin_kibana_url == "http://127.0.0.1:5601/"
+
+
+def test_links_parsed():
+    cfg = parse_config("admin:\n  site_url: https://a-b.trycloudflare.com/\n"
+                       "  kibana_url: 'https://c-d.trycloudflare.com/app/dashboards#/view/dlp-demo'\n", env={})
+    assert cfg.admin_site_url == "https://a-b.trycloudflare.com/"
+    assert cfg.admin_kibana_url == "https://c-d.trycloudflare.com/app/dashboards#/view/dlp-demo"
+
+
+@pytest.mark.parametrize("key", ["site_url", "kibana_url"])
+@pytest.mark.parametrize("value", ["javascript:alert(1)", "ftp://x.example/", "'//x.example/'", "'http://a b/'", "123", "''"])
+def test_links_invalid(key, value):
+    with pytest.raises(ConfigError, match=f"admin.{key}"):
+        parse_config(f"admin:\n  {key}: {value}\n", env={})
